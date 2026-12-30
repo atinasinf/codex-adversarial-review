@@ -7,7 +7,7 @@
 
 Codex Adversarial Review is a standalone skill for Google Antigravity 2.0 (AGY 2.0) — and any AI coding agent that supports the `SKILL.md` convention — that summons the official OpenAI Codex CLI (`codex exec`) in `--sandbox read-only` mode as an independent adversarial reviewer.
 
-Instead of letting a single model grade its own homework, this skill enforces a structured, verifiable 1-to-2-round cross-review for implementation plans, architecture decisions, bug investigations, `git diff` audits, or technical drafts.
+Instead of letting a single model grade its own homework, this skill enforces a structured, verifiable 1-to-2-round cross-review with focused review modes (`plan`, `diff`, `security`, `debug`), severity tagging (`[Blocker]` / `[Risk]` / `[Nit]`), and smart diff scoping for large changes.
 
 This started as a personal workflow for getting an honest second opinion without leaving Antigravity 2.0. It is published under the MIT License for anyone who wants to use or adapt it.
 
@@ -15,10 +15,10 @@ This started as a personal workflow for getting an honest second opinion without
 
 ```mermaid
 flowchart TD
-    A["Primary Agent packages context (goal, proposal, diff/files)"] --> B["Round 1: codex exec --sandbox read-only"]
+    A["Primary Agent packages context (mode, goal, diff or stat)"] --> B["Round 1: codex exec --sandbox read-only"]
     B --> C{"Verify model, effort, session id & cross-check claims"}
     C -- "CLI error / timeout / auth expired" --> X["Stop & report exact error (never fabricate)"]
-    C -- "Agreed or minor nits only" --> E["Concise 1-screen report to user"]
+    C -- "Agreed or Nit-only" --> E["Severity-ranked 1-screen report to user"]
     C -- "Genuine technical disagreement" --> D["Round 2: codex exec ... resume <session_id>"]
     D --> E
 ```
@@ -33,13 +33,13 @@ flowchart TD
 ## Example Output
 
 ```markdown
-**Codex verified:** `gpt-5.4` | **Effort:** `high` | **Session:** `0196f8a2-...` | **Rounds:** `2`
+**Codex verified:** `gpt-5.4` | **Effort:** `high` | **Session:** `0196f8a2-...` | **Mode:** `diff` | **Rounds:** `2`
 
 - **Agreed:**
-  - `src/auth/refresh.ts:48` has a race condition when two concurrent requests refresh the same token; add an in-flight promise lock.
-  - Dropping the redundant retry wrapper in `src/api/client.ts:112` simplifies error handling without losing coverage.
+  - `[Blocker]` `src/auth/refresh.ts:48` has a race condition when two concurrent requests refresh the same token; add an in-flight promise lock.
+  - `[Risk]` Dropping the redundant retry wrapper in `src/api/client.ts:112` simplifies error handling and avoids double-retrying non-idempotent POSTs.
 - **Disagreements:**
-  - **Cache TTL:** Keep 5-minute TTL to match upstream token expiry vs. Codex prefers 60-second TTL for faster revocation visibility.
+  - **`[Risk]` Cache TTL:** Keep 5-minute TTL to match upstream token expiry vs. Codex prefers 60-second TTL for faster revocation visibility.
 - **Next Action:** Confirm whether to keep the 5-minute TTL or switch to 60 seconds, then I will apply the `refresh.ts` lock fix.
 ```
 
@@ -86,14 +86,18 @@ Restart or open a new conversation in Antigravity 2.0, and the `codex-adversaria
 
 ## Usage
 
-Trigger the skill naturally in conversation or invoke it directly:
+Trigger the skill naturally in conversation or invoke it directly with `/codex-adversarial-review`. The agent automatically selects the closest **Review Mode** (or honors the mode you specify, falling back to `general`):
 
-- *"Review this implementation plan with Codex before we start coding."*
-- *"Run an adversarial cross-check on my current `git diff` using Codex."*
-- *"Debate this caching architecture with Codex and tell me where you two disagree."*
-- *"`/codex-adversarial-review` check `src/worker.ts` for race conditions."*
+| Mode | Focus | Example prompt |
+| --- | --- | --- |
+| `plan` | Assumptions, hidden coupling, rollback gaps, over-engineering | *"Review this implementation plan with Codex before we start coding."* |
+| `diff` | Regressions, invariants, concurrency/state bugs, missing tests | *"Run an adversarial cross-check on my current `git diff` using Codex."* |
+| `security` | Auth/authz flaws, injection, secret/PII leaks, unsafe defaults | *"`/codex-adversarial-review` security check on `src/auth/`."* |
+| `debug` | Competing root causes, unverified assumptions, falsifying checks | *"Debate this root-cause diagnosis with Codex in debug mode."* |
 
-To request a specific Codex model, mention it explicitly in your prompt (otherwise the skill omits `-m` and uses your Codex CLI default).
+- **Severity-first output:** Codex tags findings as `[Blocker]`, `[Risk]`, or `[Nit]`. The final 1-screen report leads with `[Blocker]` and `[Risk]` and omits trivial style nits.
+- **Smart Diff Scoping:** Small diffs (<= ~200 lines) are inlined directly; large diffs send only `git diff --stat` plus changed file paths so Codex inspects only the files it needs inside `--sandbox read-only`.
+- **Custom model:** Mention a specific Codex model explicitly in your prompt (otherwise `-m` is omitted and your Codex CLI default is used).
 
 ## Security and Privacy
 
