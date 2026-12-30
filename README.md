@@ -1,0 +1,113 @@
+# Codex Adversarial Review
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Antigravity](https://img.shields.io/badge/Antigravity-2.0-orange.svg)](#requirements)
+[![Type](https://img.shields.io/badge/Type-Standalone_Skill-green.svg)](#installation)
+[![Sandbox](https://img.shields.io/badge/Sandbox-Read--Only-informational.svg)](#security-and-privacy)
+
+Codex Adversarial Review is a standalone skill for Google Antigravity 2.0 (AGY 2.0) — and any AI coding agent that supports the `SKILL.md` convention — that summons the official OpenAI Codex CLI (`codex exec`) in `--sandbox read-only` mode as an independent adversarial reviewer.
+
+Instead of letting a single model grade its own homework, this skill enforces a structured, verifiable 1-to-2-round cross-review for implementation plans, architecture decisions, bug investigations, `git diff` audits, or technical drafts.
+
+This started as a personal workflow for getting an honest second opinion without leaving Antigravity 2.0. It is published under the MIT License for anyone who wants to use or adapt it.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A["Primary Agent packages context (goal, proposal, diff/files)"] --> B["Round 1: codex exec --sandbox read-only"]
+    B --> C{"Verify model, effort, session id & cross-check claims"}
+    C -- "CLI error / timeout / auth expired" --> X["Stop & report exact error (never fabricate)"]
+    C -- "Agreed or minor nits only" --> E["Concise 1-screen report to user"]
+    C -- "Genuine technical disagreement" --> D["Round 2: codex exec ... resume <session_id>"]
+    D --> E
+```
+
+### Core Guardrails
+- **Strict Read-Only Sandbox:** Always runs with `--sandbox read-only`. Codex inspects files and diffs but never modifies your workspace.
+- **No Fabrication / No Impersonation:** If Codex CLI fails (rate limit, expired login, non-zero exit code), the agent stops and reports the exact error instead of simulating a critique.
+- **Verified Execution Metadata:** Every report must print the real `model`, `reasoning effort`, and `session id` parsed from Codex CLI output (or `unverified` if missing).
+- **Hard 2-Round Cap:** Prevents infinite agent-to-agent debate loops. Round 2 resumes the exact Round 1 thread via `session id` only when there is a real technical disagreement.
+- **Cross-Platform Shell Safety:** Pipes UTF-8 prompt files via stdin (`-`) to avoid quoting or command-length limits, uses `codex.cmd` on Windows PowerShell (bypassing `.ps1` execution policy issues), and cleans stale output files before each run.
+
+## Example Output
+
+```markdown
+**Codex verified:** `gpt-5.4` | **Effort:** `high` | **Session:** `0196f8a2-...` | **Rounds:** `2`
+
+- **Agreed:**
+  - `src/auth/refresh.ts:48` has a race condition when two concurrent requests refresh the same token; add an in-flight promise lock.
+  - Dropping the redundant retry wrapper in `src/api/client.ts:112` simplifies error handling without losing coverage.
+- **Disagreements:**
+  - **Cache TTL:** Keep 5-minute TTL to match upstream token expiry vs. Codex prefers 60-second TTL for faster revocation visibility.
+- **Next Action:** Confirm whether to keep the 5-minute TTL or switch to 60 seconds, then I will apply the `refresh.ts` lock fix.
+```
+
+## Requirements
+
+This repository provides **the skill instructions only** — you bring your own OpenAI Codex CLI installation and authentication:
+
+- **Google Antigravity 2.0 (AGY 2.0)** (or another coding agent that loads `SKILL.md` skills).
+- **OpenAI Codex CLI** installed globally via Node.js/npm:
+
+```bash
+npm install -g @openai/codex
+```
+
+- **Local Codex authentication** configured on your machine (ChatGPT Plus/Pro login or your own OpenAI API key):
+
+```bash
+codex login
+```
+
+Verify that Codex CLI works before using the skill:
+
+```bash
+codex --version
+```
+
+## Installation
+
+No build step or `npm install` inside the skill folder is required. Clone the repository directly into your Antigravity skills directory:
+
+**Windows (PowerShell):**
+
+```powershell
+git clone https://github.com/atinasinf/codex-adversarial-review.git "$HOME\.gemini\config\skills\codex-adversarial-review"
+```
+
+**macOS and Linux:**
+
+```bash
+git clone https://github.com/atinasinf/codex-adversarial-review.git ~/.gemini/config/skills/codex-adversarial-review
+```
+
+Restart or open a new conversation in Antigravity 2.0, and the `codex-adversarial-review` skill will be automatically discovered.
+
+## Usage
+
+Trigger the skill naturally in conversation or invoke it directly:
+
+- *"Review this implementation plan with Codex before we start coding."*
+- *"Run an adversarial cross-check on my current `git diff` using Codex."*
+- *"Debate this caching architecture with Codex and tell me where you two disagree."*
+- *"`/codex-adversarial-review` check `src/worker.ts` for race conditions."*
+
+To request a specific Codex model, mention it explicitly in your prompt (otherwise the skill omits `-m` and uses your Codex CLI default).
+
+## Security and Privacy
+
+- **Zero bundled credentials:** This repository contains no API keys, tokens, `.env` files, personal paths, or private configuration.
+- **Your own auth & billing:** Codex runs locally using your own `codex login` session or environment credentials.
+- **Read-only execution:** Every Codex invocation enforces `--sandbox read-only`, ensuring the reviewer cannot alter files or run destructive mutations.
+- **Local scratch files only:** Prompt and response files (`codex_r1_prompt.md`, `codex_r1_out.md`) are written to your conversation's local scratch directory and are excluded by `.gitignore`.
+
+## Known Limitations
+
+- Requires an active, authenticated local `@openai/codex` CLI and available quota/rate limits on your OpenAI account.
+- Capped at 2 debate rounds by default to keep latency and token cost predictable (you can explicitly ask for more rounds in your prompt).
+- On Windows PowerShell, the skill intentionally invokes `codex.cmd` rather than `codex` to avoid PowerShell script execution policy blocks on `.ps1` shims.
+
+## License
+
+MIT License. See [LICENSE](LICENSE) for details.

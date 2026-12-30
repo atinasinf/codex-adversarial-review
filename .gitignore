@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*token*
+*credentials*
+
+# Temporary Codex debate scratch artifacts
+scratch/
+codex_r*_prompt.md
+codex_r*_out.md
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
