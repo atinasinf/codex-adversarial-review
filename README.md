@@ -16,14 +16,13 @@ This started as a personal workflow for getting an honest second opinion without
 
 ```mermaid
 flowchart TD
-    A["Primary Agent packages context (mode, redacted diff/stat)"] --> B["Round 1: codex exec --sandbox read-only"]
-    B --> C{"Verify model, effort, session id & cross-check"}
-    C -- "CLI error / timeout" --> X["Stop & report exact error (never fabricate)"]
-    C -- "Agreed or Nit-only" --> E["Severity-ranked 1-screen report"]
-    C -- "Real technical disagreement" --> D["Round 2: codex exec ... resume <session_id>"]
-    D --> V{"Verify R2 ok & session id matches R1"}
-    V -- "Error / session mismatch" --> X
-    V -- "Verified" --> E
+    A["1. Package context (mode, redacted diff or git stat)"] --> B["2. Round 1: codex exec --sandbox read-only"]
+    B --> C{"Verify R1"}
+    C -- "Agreed / Nit" --> E["Severity-ranked 1-screen report"]
+    C -- "Disagreement" --> D["3. Round 2: codex exec resume (same session)"]
+    C -- "Error / timeout" --> X["Stop & report exact error"]
+    D -- "R2 session verified" --> E
+    D -- "R2 error / ID mismatch" --> X
 ```
 
 ### Core Guardrails
